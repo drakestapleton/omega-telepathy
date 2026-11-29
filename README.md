@@ -47,6 +47,13 @@ Every round tests **6 live wire operations**: positive descending-cost 64-bit La
 - **Deterministic Selftest:** `100/100` Tier-2 1-bit payload heals, `100/100` Tier-1 multi-byte limb splices, `K=8, R=4` (`33%` erasure, `0` ACKs) bit-exact 448-byte RLNC recovery (`root0=0xe6f700a0cf79ffc0`), plus `Gate 90` & `Gate 85` negative controls.
 - **Lean 4.36.0 (`proofs/OmegaFieldProofs.lean`):** `10/10` theorems proved (`sorry_count: 0`, `native_decide_count: 0`, `axioms: [propext, Classical.choice, Quot.sound]`, `negative_controls: PASS` — `2/2` broken-model negative controls).
 
+### 3b. OMEGA-FIELD v1.1 Hardened Keyed-MAC & Anti-Replay Companion ([`src/omega_field_v1_1.om`](src/omega_field_v1_1.om))
+
+To harden wireless framing against active attackers (not only random `5,745 MHz` RF noise) while preserving the SHA-256-pinned `v1.0` air-proof binary untouched, [`src/omega_field_v1_1.om`](src/omega_field_v1_1.om) adds:
+- **256-bit Pre-Shared `K_fleet` `"OMFD_MAC"` Sponge MAC (`GATE_AUTH_DROP = 86`, `Bellare, Canetti & Krawczyk 1996`):** Domain-separated (`0x4f4d46445f4d4143`) key whitening on both sponge init and tag output (`frame_seal[0..3]`), rejecting unkeyed or wrong-key forgeries cleanly.
+- **64-Epoch Sliding Anti-Replay Bitmap (`GATE_REPLAY_DROP = 87`):** Rejects stale (`>= 64` behind high-water) and duplicate replays on both clean ingress and post-heal commit.
+- **Verified DGX Spark AArch64 Receipt ([`receipts/OMEGA_FIELD_V1_1_KEYED_20261129.md`](receipts/OMEGA_FIELD_V1_1_KEYED_20261129.md)):** `46,156 B` static ELF (`NEEDED=0, PT_INTERP=0`), unfiltered `aarch64` `strace -f` (`openat=0, unlinkat=0, child_execve=0`), `OMEGA_FIELD_V1_1: PASS clean=9 healed=196 dropped=10` (`7/7` negative controls) + `OMEGA_FIELD_TX_BURST keyed_mac=1 sent_frames=4 port=18851`.
+
 ---
 
 ## 4. Lean 4 Kernel-Verified Base ([`proofs/OmkBaseProofs.lean`](proofs/OmkBaseProofs.lean) & [`proofs/OmegaFieldProofs.lean`](proofs/OmegaFieldProofs.lean))
