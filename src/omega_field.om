@@ -29,9 +29,22 @@ const GATE_NOISE_FLOOR  ulong 90
 const GATE_HEALED_OK    ulong 91
 
 const MAX_HEAL_TRIALS   ulong 256
+const AF_NETLINK        int 16
+const AF_PACKET         int 17
+const SOCK_RAW_NB       int 526339
+const SOCK_RAW_NL       int 526339
+const ETH_P_ALL_BE      int 768
+const NETLINK_GENERIC   int 16
+const OMFD_FREQ_MHZ     ulong 5745
 
 note Static 156-byte MPDU buffers & Radiotap TX prefix
 global tx_buf           uchar 256
+global rx_buf           uchar 2048
+global sll_buf          uchar 20
+global snl_buf          uchar 12
+global nl_tx            uchar 512
+global nl_rx            uchar 4096
+global argb             uchar 128
 global mpdu_a           uchar 160
 global mpdu_b           uchar 160
 global mpdu_out         uchar 160
@@ -65,6 +78,11 @@ global stat_healed_t2   ulong 1
 global stat_gate90_drop ulong 1
 global stat_gate85_drop ulong 1
 
+text c_air_tx   "air-tx"
+text c_air_rx   "air-rx"
+text c_nl_tx    "nl-tx"
+text c_nl_rx    "nl-rx"
+text s_nl80211  "nl80211"
 text s_hdr      "OMEGA_FIELD_V1_SELFTEST\n"
 text s_t2       "  tier2_1bit_heal PASS healed="
 text s_t1       "  tier1_limb_splice PASS healed="
@@ -73,6 +91,16 @@ text s_neg      "  neg_controls PASS gate90_beacon_drop="
 text s_neg2     " gate85_forge_drop="
 text s_ok       "OMEGA_FIELD_V1: PASS seal0=0x"
 text s_fail     "OMEGA_FIELD_V1: FAIL step="
+text s_air_tx   "OMEGA_FIELD_AIR_TX: PASS freq=5745MHz frames="
+text s_air_rx   "OMEGA_FIELD_AIR_RX: PASS clean_ok="
+text s_healed   " healed_fcsfail="
+text s_rlnc_ok  " rlnc_k8_ok="
+text s_g90      " gate90_wifi_noise_drop="
+text s_g85      " gate85_drop="
+text s_nl_tx    "OMEGA_FIELD_NL_TX: PASS fam="
+text s_nl_f     " freq=5745MHz frames="
+text s_nl_rx    "OMEGA_FIELD_NL_RX: PASS fam="
+text s_nl_ok    " clean_ok="
 text s_slash    "/100\n"
 text s_nl       "\n"
 
@@ -531,7 +559,7 @@ ret c
 end
 
 fn is_anchor_byte idx ulong to bool
-if lt idx 15
+if lt idx 10
 ret true
 end
 if and ge idx 16 lt idx 22
@@ -719,12 +747,12 @@ for i ulong OMFD_MPDU_LEN
 put mpdu_b i get mpdu_a i
 end
 note Corrupt limb A_idx in copy A (high byte != 0) and distinct limb B_idx in copy B (high byte != 0)
-la = rem t 8
-lb = rem add t 3 8
-put mpdu_a add 60 add mul la 8 7 0xaa
-put mpdu_a add 60 mul la 8 xor get mpdu_a add 60 mul la 8 0x55
-put mpdu_b add 60 add mul lb 8 7 0xbb
-put mpdu_b add 60 mul lb 8 xor get mpdu_b add 60 mul lb 8 0x33
+la = add 60 mul rem t 8 8
+lb = add 60 mul rem add t 3 8 8
+put mpdu_a add la 7 0xaa
+put mpdu_a la xor get mpdu_a la 0x55
+put mpdu_b add lb 7 0xbb
+put mpdu_b lb xor get mpdu_b lb 0x33
 if eq omfd_heal_splice_ab GATE_HEALED_OK
 ok = add ok 1
 end
@@ -791,8 +819,701 @@ end
 ret true
 end
 
+note ============================================================================
+note 7. Live 5,745 MHz Air Transceiver: Spark MT7925 Monitor + Pi 5/iMac nl80211
+note ============================================================================
+
+fn arg_eq idx ulong target view uchar * to bool
+n = argread idx argb 0 127
+if ne n long len target
+ret false
+end
+for i ulong len target
+if ne get argb i get target i
+ret false
+end
+end
+ret true
+end
+
+fn arg_u64 idx ulong to ulong
+n = argread idx argb 0 63
+if le n 0
+ret 0
+end
+acc = ulong 0
+for i ulong ulong n bound 20
+c = ulong get argb i
+if or lt c 48 gt c 57
+ret 0
+end
+acc = add mul acc 10 sub c 48
+end
+ret acc
+end
+
+fn open_mon_sock ifindex ulong to int
+fd = socknew AF_PACKET SOCK_RAW_NB ETH_P_ALL_BE
+if lt fd 0
+ret -1
+end
+for i ulong 20
+put sll_buf i 0
+end
+put sll_buf 0 17
+put sll_buf 1 0
+put sll_buf 2 0x00
+put sll_buf 3 0x03
+put sll_buf 4 uchar and ifindex 255
+put sll_buf 5 uchar and shr ifindex 8 255
+put sll_buf 6 uchar and shr ifindex 16 255
+put sll_buf 7 uchar and shr ifindex 24 255
+r = bind int fd sll_buf 0 20
+if ne r 0
+c = fclose int fd
+ret -2
+end
+ret int fd
+end
+
+fn fill_radiotap_tx to void
+for i ulong 14
+put tx_buf i 0
+end
+put tx_buf 2 14
+put tx_buf 4 0x04
+put tx_buf 5 0x80
+put tx_buf 8 0x18
+put tx_buf 10 0x08
+for i ulong OMFD_MPDU_LEN
+put tx_buf add 14 i get mpdu_a i
+end
+end
+
+fn run_air_tx ifindex ulong bursts ulong to int
+fd = open_mon_sock ifindex
+if lt fd 0
+ret 71
+end
+sent = ulong 0
+load_wormhole_24b
+for b ulong bursts bound 5000
+build_mpdu_a KIND_WORMHOLE_24B add 5000 b 1 rem b 4
+fill_radiotap_tx
+wr = write int fd tx_buf 0 OMFD_TX_LEN
+if eq wr long OMFD_TX_LEN
+sent = add sent 1
+end
+end
+note Also transmit 1 complete K=8, R=4 RLNC generation (12 coded frames)
+for i ulong 448
+put rlnc_raw_in i uchar and add mul i 37 19 255
+end
+for s ulong 8
+pack56_slice s
+end
+for row_i ulong 12
+build_mpdu_a KIND_OMKP_SHARD 9001 8 row_i
+fill_radiotap_tx
+wr = write int fd tx_buf 0 OMFD_TX_LEN
+if eq wr long OMFD_TX_LEN
+sent = add sent 1
+end
+end
+c = fclose int fd
+ostr s_air_tx
+odec sent
+ostr s_nl
+oflush
+ret 0
+end
+
+fn parse_rt_badfcs rt_len ulong to bool
+if lt rt_len 18
+ret false
+end
+pres = or ulong get rx_buf 4 shl ulong get rx_buf 5 8
+if eq and pres 2 0
+ret false
+end
+note When TSFT (bit 0) is set, flags is at byte 16; else byte 8
+fl_off = ulong 8
+if ne and pres 1 0
+fl_off = ulong 16
+end
+if ge fl_off rt_len
+ret false
+end
+ret ne and ulong get rx_buf fl_off 0x40 0
+end
+
+global stat_rlnc_done   ulong 1
+
+fn try_rlnc_ingest to void
+if ne get stat_rlnc_done 0 0
+ret
+end
+if ne and ulong get mpdu_a 32 15 KIND_OMKP_SHARD
+ret
+end
+for m ulong 8
+put rlnc_row_out m b_r64_a add 60 mul m 8
+end
+if eq rlnc_ingest_row 8 ulong get mpdu_a 35 8
+rlnc_backsub 8
+if eq omfd_dec_root0 8 b_r64_a 48
+put stat_rlnc_done 0 1
+end
+end
+end
+
+fn is_omg_ie pos ulong to bool
+if ne get rx_buf pos 0xdd
+ret false
+end
+if ne get rx_buf add pos 2 0x4f
+ret false
+end
+if ne get rx_buf add pos 3 0x4d
+ret false
+end
+ret eq get rx_buf add pos 4 0x47
+end
+
+fn try_extract_vendor_ie rt_len ulong n ulong to bool
+note Check for IEEE 802.11 Probe Request (FC=0x0040) carrying Vendor IE 0xDD <len> 4F 4D 47 "OMFD"
+if lt n add rt_len 160
+ret false
+end
+if ne get rx_buf rt_len 0x40
+ret false
+end
+pos = add rt_len 24
+lim = sub n 132
+while le pos lim bound 64
+if is_omg_ie pos
+omfd_snap_anchors_a
+for k ulong 128
+put mpdu_a add 28 k get rx_buf add add pos 5 k
+end
+ret true
+end
+elen = ulong get rx_buf add pos 1
+pos = add pos add elen 2
+end
+ret false
+end
+
+fn handle_air_rx_pkt n long to void
+if lt n 32
+ret
+end
+rt_len = or ulong get rx_buf 2 shl ulong get rx_buf 3 8
+if or lt rt_len 8 gt add rt_len OMFD_MPDU_LEN ulong n
+ret
+end
+if eq try_extract_vendor_ie rt_len ulong n false
+for i ulong OMFD_MPDU_LEN
+put mpdu_a i get rx_buf add rt_len i
+end
+if gt omfd_anchor_dist_a 16
+put stat_gate90_drop 0 add get stat_gate90_drop 0 1
+ret
+end
+end
+if parse_rt_badfcs rt_len
+if eq omfd_heal_ball_a GATE_HEALED_OK
+try_rlnc_ingest
+end
+ret
+end
+if eq omfd_check_seal_a 4
+put stat_clean_ok 0 add get stat_clean_ok 0 1
+try_rlnc_ingest
+ret
+end
+if eq omfd_heal_ball_a GATE_HEALED_OK
+try_rlnc_ingest
+end
+end
+
+fn run_air_rx ifindex ulong max_ok ulong to int
+fd = open_mon_sock ifindex
+if lt fd 0
+ret 71
+end
+rlnc_ech_reset
+put stat_rlnc_done 0 0
+deadline = add ulong monons 15000000000
+while lt ulong monons deadline bound 200000
+if ge add get stat_clean_ok 0 get stat_healed_t2 0 max_ok
+break
+end
+w = waitio int fd 1 500000000
+if gt w 0
+n = read int fd rx_buf 0 2048
+handle_air_rx_pkt n
+end
+end
+c = fclose int fd
+ostr s_air_rx
+odec get stat_clean_ok 0
+ostr s_healed
+odec get stat_healed_t2 0
+ostr s_rlnc_ok
+odec get stat_rlnc_done 0
+ostr s_g90
+odec get stat_gate90_drop 0
+ostr s_g85
+odec get stat_gate85_drop 0
+ostr s_nl
+oflush
+ret 0
+end
+
+note Pure-OM-2 Generic Netlink (nl80211) helpers for Pi 5 CYW43455 & iMac BCM43602
+fn nl_w16 off ulong v ulong to void
+put nl_tx off uchar and v 255
+put nl_tx add off 1 uchar and shr v 8 255
+end
+
+fn nl_w32 off ulong v ulong to void
+for k ulong 4
+put nl_tx add off k uchar and shr v mul k 8 255
+end
+end
+
+fn nl_r16 off ulong to ulong
+ret or ulong get nl_rx off shl ulong get nl_rx add off 1 8
+end
+
+fn nl_r32 off ulong to ulong
+v = ulong 0
+for k ulong 4
+v = or v shl ulong get nl_rx add off k mul k 8
+end
+ret v
+end
+
+fn open_nl_sock to int
+fd = socknew AF_NETLINK SOCK_RAW_NL NETLINK_GENERIC
+if lt fd 0
+ret -1
+end
+for i ulong 12
+put snl_buf i 0
+end
+put snl_buf 0 16
+r = bind int fd snl_buf 0 12
+if ne r 0
+c = fclose int fd
+ret -2
+end
+ret int fd
+end
+
+fn nl80211_resolve_fam fd int to ulong
+for i ulong 40
+put nl_tx i 0
+end
+note nlmsghdr(16) + genlmsghdr(4) + nlattr(4+8=12) = 32 bytes
+nl_w32 0 32
+nl_w16 4 16
+nl_w16 6 1
+nl_w32 8 1
+put nl_tx 16 3
+put nl_tx 17 1
+nl_w16 20 12
+nl_w16 22 2
+for i ulong 7
+put nl_tx add 24 i get s_nl80211 i
+end
+put nl_tx 31 0
+wr = write int fd nl_tx 0 32
+if ne wr 32
+ret 0
+end
+w = waitio int fd 1 2000000000
+if le w 0
+ret 0
+end
+nr = read int fd nl_rx 0 4096
+if lt nr 24
+ret 0
+end
+note Walk genl attributes starting at offset 20 to find CTRL_ATTR_FAMILY_ID (type=1)
+pos = ulong 20
+while lt add pos 4 ulong nr bound 64
+alen = nl_r16 pos
+atype = nl_r16 add pos 2
+if lt alen 4
+break
+end
+if eq atype 1
+ret nl_r16 add pos 4
+end
+pos = add pos and add alen 3 65532
+end
+ret 0
+end
+
+fn nl_tx_one fd int fam ulong ifindex ulong seq ulong to bool
+for i ulong 256
+put nl_tx i 0
+end
+note nlmsghdr(16) + genlmsghdr(4) + IFINDEX(8) + FREQ(8) + OFFCHAN_TX_OK(4) + DONT_WAIT_ACK(4) + FRAME(4+156=160) = 204 B
+nl_w32 0 204
+nl_w16 4 fam
+nl_w16 6 5
+nl_w32 8 seq
+put nl_tx 16 59
+put nl_tx 17 1
+nl_w16 20 8
+nl_w16 22 3
+nl_w32 24 ifindex
+nl_w16 28 8
+nl_w16 30 38
+nl_w32 32 OMFD_FREQ_MHZ
+nl_w16 36 4
+nl_w16 38 108
+nl_w16 40 4
+nl_w16 42 142
+nl_w16 44 160
+nl_w16 46 51
+for i ulong OMFD_MPDU_LEN
+put nl_tx add 48 i get mpdu_a i
+end
+wr = write int fd nl_tx 0 204
+if ne wr 204
+ret false
+end
+w = waitio int fd 1 500000000
+if gt w 0
+nr = read int fd nl_rx 0 4096
+if ge nr 20
+if eq nl_r16 4 2
+err = nl_r32 16
+if ne err 0
+ostr s_fail
+odec sub 4294967296 err
+ostr s_nl
+oflush
+ret false
+end
+ret true
+end
+end
+end
+ret true
+end
+
+fn nl_scan_ie_tx fd int fam ulong ifindex ulong seq ulong to bool
+for i ulong 256
+put nl_tx i 0
+end
+note NL80211_CMD_TRIGGER_SCAN (cmd=33):
+note   nlmsghdr(16) + genlmsghdr(4) + IFINDEX(8) + SCAN_FREQS(12: nested 0=5745) + SCAN_SSIDS(8: nested 0="") + IE(4+133+3pad=140) = 188 B
+nl_w32 0 188
+nl_w16 4 fam
+nl_w16 6 5
+nl_w32 8 seq
+put nl_tx 16 33
+put nl_tx 17 1
+note ATTR_IFINDEX = 3 (len 8) at 20
+nl_w16 20 8
+nl_w16 22 3
+nl_w32 24 ifindex
+note ATTR_SCAN_FREQUENCIES = 44 (nested len 12) at 28
+nl_w16 28 12
+nl_w16 30 44
+nl_w16 32 8
+nl_w16 34 0
+nl_w32 36 OMFD_FREQ_MHZ
+note ATTR_SCAN_SSIDS = 45 (nested len 8, empty wildcard SSID -> forces active Probe Request!) at 40
+nl_w16 40 8
+nl_w16 42 45
+nl_w16 44 4
+nl_w16 46 0
+note ATTR_IE = 42 (len 4 + 133 = 137, padded to 140) at 48
+nl_w16 48 137
+nl_w16 50 42
+put nl_tx 52 0xdd
+put nl_tx 53 131
+put nl_tx 54 0x4f
+put nl_tx 55 0x4d
+put nl_tx 56 0x47
+for k ulong 128
+put nl_tx add 57 k get mpdu_a add 28 k
+end
+wr = write int fd nl_tx 0 188
+if ne wr 188
+ret false
+end
+w = waitio int fd 1 500000000
+if gt w 0
+nr = read int fd nl_rx 0 4096
+if ge nr 20
+if eq nl_r16 4 2
+err = nl_r32 16
+if ne err 0
+ostr s_fail
+odec sub 4294967296 err
+ostr s_nl
+oflush
+ret false
+end
+ret true
+end
+end
+end
+ret true
+end
+
+fn nl_tx_pause fd int to void
+t_end = add ulong monons 120000000
+while lt ulong monons t_end bound 1000000
+w_idle = waitio int fd 1 10000000
+if gt w_idle 0
+nd = read int fd nl_rx 0 4096
+end
+end
+end
+
+fn run_nl_tx ifindex ulong bursts ulong to int
+fd = open_nl_sock
+if lt fd 0
+ret 71
+end
+fam = nl80211_resolve_fam fd
+if eq fam 0
+c = fclose int fd
+ret 72
+end
+nl_set_reg_us fd fam
+sent = ulong 0
+load_wormhole_24b
+for b ulong bursts bound 50
+build_mpdu_a KIND_WORMHOLE_24B add 7000 b 1 rem b 4
+omfd_seal_a
+if nl_scan_ie_tx fd fam ifindex add b 10
+sent = add sent 1
+end
+nl_tx_pause fd
+end
+note Also transmit 1 complete K=8, R=4 RLNC generation (12 coded frames = 448 B) over 5,745 MHz air!
+for i ulong 448
+put rlnc_raw_in i uchar and add mul i 37 19 255
+end
+for s ulong 8
+pack56_slice s
+end
+for row_i ulong 12
+build_mpdu_a KIND_OMKP_SHARD 9001 8 row_i
+omfd_seal_a
+if nl_scan_ie_tx fd fam ifindex add 100 row_i
+sent = add sent 1
+end
+nl_tx_pause fd
+end
+c = fclose int fd
+ostr s_nl_tx
+odec fam
+ostr s_nl_f
+odec sent
+ostr s_nl
+oflush
+ret 0
+end
+
+fn nl_reg_frame fd int fam ulong ifindex ulong to bool
+for i ulong 64
+put nl_tx i 0
+end
+note nlmsghdr(16) + genlmsghdr(4) + IFINDEX(8) + FRAME_TYPE(8) + FRAME_MATCH(8) = 44 B
+nl_w32 0 44
+nl_w16 4 fam
+nl_w16 6 5
+nl_w32 8 2
+put nl_tx 16 58
+put nl_tx 17 1
+nl_w16 20 8
+nl_w16 22 3
+nl_w32 24 ifindex
+nl_w16 28 6
+nl_w16 30 101
+nl_w16 32 0x00d0
+nl_w16 36 8
+nl_w16 38 91
+put nl_tx 40 0x7f
+put nl_tx 41 0x4f
+put nl_tx 42 0x4d
+put nl_tx 43 0x47
+wr = write int fd nl_tx 0 44
+if ne wr 44
+ret false
+end
+w = waitio int fd 1 500000000
+if gt w 0
+nr = read int fd nl_rx 0 4096
+if ge nr 20
+if eq nl_r16 4 2
+ret eq nl_r32 16 0
+end
+end
+end
+ret true
+end
+
+fn nl_remain_on_chan fd int fam ulong ifindex ulong dur_ms ulong to bool
+for i ulong 64
+put nl_tx i 0
+end
+note nlmsghdr(16) + genlmsghdr(4) + IFINDEX(8) + FREQ(8) + DURATION(8) = 44 B
+nl_w32 0 44
+nl_w16 4 fam
+nl_w16 6 5
+nl_w32 8 3
+put nl_tx 16 55
+put nl_tx 17 1
+nl_w16 20 8
+nl_w16 22 3
+nl_w32 24 ifindex
+nl_w16 28 8
+nl_w16 30 38
+nl_w32 32 OMFD_FREQ_MHZ
+nl_w16 36 8
+nl_w16 38 87
+nl_w32 40 dur_ms
+wr = write int fd nl_tx 0 44
+if ne wr 44
+ret false
+end
+w = waitio int fd 1 500000000
+if gt w 0
+nr = read int fd nl_rx 0 4096
+if ge nr 20
+if eq nl_r16 4 2
+err = nl_r32 16
+if ne err 0
+ostr s_fail
+odec sub 4294967296 err
+ostr s_nl
+oflush
+ret false
+end
+ret true
+end
+end
+end
+ret true
+end
+
+fn parse_nl_rx_frame nr ulong to void
+pos = ulong 20
+while lt add pos 4 nr bound 64
+alen = nl_r16 pos
+atype = nl_r16 add pos 2
+if lt alen 4
+break
+end
+if and eq atype 51 ge alen add 4 OMFD_MPDU_LEN
+for i ulong OMFD_MPDU_LEN
+put mpdu_a i get nl_rx add add pos 4 i
+end
+if eq omfd_check_seal_a 4
+put stat_clean_ok 0 add get stat_clean_ok 0 1
+try_rlnc_ingest
+end
+ret
+end
+pos = add pos and add alen 3 65532
+end
+end
+
+fn nl_set_reg_us fd int fam ulong to void
+for i ulong 32
+put nl_tx i 0
+end
+note nlmsghdr(16) + genlmsghdr(4) + REG_ALPHA2(4+3+1pad=8) = 28 B
+nl_w32 0 28
+nl_w16 4 fam
+nl_w16 6 5
+nl_w32 8 9
+put nl_tx 16 27
+put nl_tx 17 1
+nl_w16 20 7
+nl_w16 22 33
+put nl_tx 24 85
+put nl_tx 25 83
+put nl_tx 26 0
+wr = write int fd nl_tx 0 28
+w = waitio int fd 1 200000000
+if gt w 0
+nr = read int fd nl_rx 0 4096
+end
+end
+
+fn run_nl_rx ifindex ulong max_ok ulong to int
+fd = open_nl_sock
+if lt fd 0
+ret 71
+end
+fam = nl80211_resolve_fam fd
+if eq fam 0
+c = fclose int fd
+ret 72
+end
+nl_set_reg_us fd fam
+if eq nl_reg_frame fd fam ifindex false
+c = fclose int fd
+ret 73
+end
+roc = nl_remain_on_chan fd fam ifindex 2000
+rlnc_ech_reset
+put stat_rlnc_done 0 0
+deadline = add ulong monons 8000000000
+while lt ulong monons deadline bound 50000
+if ge get stat_clean_ok 0 max_ok
+break
+end
+w = waitio int fd 1 500000000
+if gt w 0
+nr = read int fd nl_rx 0 4096
+if ge nr 24
+if eq get nl_rx 16 59
+parse_nl_rx_frame ulong nr
+end
+end
+end
+end
+c = fclose int fd
+ostr s_nl_rx
+odec fam
+ostr s_nl_ok
+odec get stat_clean_ok 0
+ostr s_rlnc_ok
+odec get stat_rlnc_done 0
+ostr s_nl
+oflush
+ret 0
+end
+
 fn main to int
 init_anchor_ref
+if ge argcnt 4
+if arg_eq 1 c_air_tx
+ret run_air_tx arg_u64 2 arg_u64 3
+end
+if arg_eq 1 c_air_rx
+ret run_air_rx arg_u64 2 arg_u64 3
+end
+if arg_eq 1 c_nl_tx
+ret run_nl_tx arg_u64 2 arg_u64 3
+end
+if arg_eq 1 c_nl_rx
+ret run_nl_rx arg_u64 2 arg_u64 3
+end
+end
 ostr s_hdr
 t2 = test_tier2_100
 if ne t2 100

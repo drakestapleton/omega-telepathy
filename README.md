@@ -42,8 +42,9 @@ Every round tests **6 live wire operations**: positive descending-cost 64-bit La
 
 ## 3. OMEGA-FIELD v1.0 (`OMFD` — Sovereign `5,745 MHz` Wireless Layer)
 
-[`specs/OMEGA_FIELD_V1.md`](specs/OMEGA_FIELD_V1.md) + [`src/omega_field.om`](src/omega_field.om) (`21,436`-byte static AArch64 ELF, zero C / zero `libc` / zero IP) extends the fabric over raw `5,745 MHz` Channel 149 IEEE 802.11 Action frames (`0x00d0`, OUI `4F:4D:47`) with Goldilocks $\mathbb{F}_p$ Vandermonde RLNC and bounded Two-Tier `FIF_FCSFAIL` damaged-wave healing:
-- **Verified on DGX Spark (`receipts/OMEGA_FIELD_V1_SELFTEST_20261129.md`):** `100/100` Tier-2 1-bit payload heals, `100/100` Tier-1 multi-byte limb splices, `K=8, R=4` (`33%` erasure, `0` ACKs) bit-exact 448-byte RLNC recovery (`root0=0xe6f700a0cf79ffc0`), plus `Gate 90` Beacon & `Gate 85` forgery negative-control drops.
+[`specs/OMEGA_FIELD_V1.md`](specs/OMEGA_FIELD_V1.md) + [`src/omega_field.om`](src/omega_field.om) (100% pure seeded `OM-2`, zero C / zero `libc` / zero `wpa_supplicant` / zero IP) extends the fabric over raw `5,745 MHz` Channel 149 with Goldilocks $\mathbb{F}_p$ Vandermonde RLNC and bounded Two-Tier `FIF_FCSFAIL` damaged-wave healing:
+- **Live `5,745 MHz` Over-the-Air Proof (Pi 5 `CYW43455` → Spark `MT7925`, [`receipts/OMEGA_FIELD_V1_SELFTEST_20261129.md`](receipts/OMEGA_FIELD_V1_SELFTEST_20261129.md)):** Pi 5 transmitted 10 unassociated `5,745 MHz` `0xDD` `4F:4D:47` `"OMFD"` waves via pure-OM-2 `nl80211` (`fam=37`); Spark `MT7925` (`wlP9s9` `FIF_FCSFAIL` monitor) decoded **`clean_ok=2`**, **resurrected `healed_fcsfail=3` physical `RADIOTAP_F_BADFCS` damaged waves live** under ambient Channel 149 interference (`-24/-25 dBm`), and dropped **`gate90_wifi_noise_drop=67`** non-Omega Wi-Fi frames (`0` false accepts).
+- **Deterministic Selftest:** `100/100` Tier-2 1-bit payload heals, `100/100` Tier-1 multi-byte limb splices, `K=8, R=4` (`33%` erasure, `0` ACKs) bit-exact 448-byte RLNC recovery (`root0=0xe6f700a0cf79ffc0`), plus `Gate 90` & `Gate 85` negative controls.
 - **Lean 4.36.0 (`proofs/OmegaFieldProofs.lean`):** `10/10` theorems proved (`sorry_count: 0`, `native_decide_count: 0`, `axioms: [propext, Classical.choice, Quot.sound]`, `negative_controls: PASS` — `2/2` broken-model negative controls).
 
 ---
@@ -78,7 +79,7 @@ TELEPATHY_PEER=spark ./telepathy_mac                   # soak Spark over en6 Eth
 
 | Verified Today | Honest `NOT_RUN` Boundary |
 |---|---|
-| Full 3-node physical Ethernet triangle (`Spark` + `Pi 5` + `MacBook`) + simultaneous multi-node convergence onto one 4 MiB Holographic Law Blackboard (`216,000` wire frames, `0` drops, `72,000/72,000` negative controls rejected) + `OMEGA-FIELD v1.0` (`src/omega_field.om` `21.4 KB` ELF selftest & `10/10` Lean 4.36.0 proofs). | **Physical `5,745 MHz` over-the-air Spark `MT7925` ↔ iMac `BCM43602` + Zyxel interference soak**, **bare-metal Aienux `SPARK.EFI` Realtek 8127 MMIO ring soak**, and **hardware ConnectX-7 RoCEv2 NIC-bypass soak**: `NOT_RUN`. |
+| Full 3-node physical Ethernet triangle (`Spark` + `Pi 5` + `MacBook`, `216,000` wire frames, `0` drops) + **live `5,745 MHz` over-the-air Pi 5 `CYW43455` → Spark `MT7925` (`clean_ok=2`, `healed_fcsfail=3`, `gate90_wifi_noise_drop=67`)** + `OMEGA-FIELD v1.0` selftest & `10/10` Lean 4.36.0 proofs. | **2017 Retina iMac `BCM43602` (`BOOTX64.EFI`) `5,745 MHz` air run**, **bare-metal Aienux `SPARK.EFI` Realtek 8127 MMIO ring soak**, and **hardware ConnectX-7 RoCEv2 NIC-bypass soak**: `NOT_RUN`. |
 
 ---
 
