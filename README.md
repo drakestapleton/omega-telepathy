@@ -40,7 +40,15 @@ Every round tests **6 live wire operations**: positive descending-cost 64-bit La
 
 ---
 
-## 3. Lean 4 Kernel-Verified Base ([`proofs/OmkBaseProofs.lean`](proofs/OmkBaseProofs.lean))
+## 3. OMEGA-FIELD v1.0 (`OMFD` — Sovereign `5,745 MHz` Wireless Layer)
+
+[`specs/OMEGA_FIELD_V1.md`](specs/OMEGA_FIELD_V1.md) + [`src/omega_field.om`](src/omega_field.om) (`21,436`-byte static AArch64 ELF, zero C / zero `libc` / zero IP) extends the fabric over raw `5,745 MHz` Channel 149 IEEE 802.11 Action frames (`0x00d0`, OUI `4F:4D:47`) with Goldilocks $\mathbb{F}_p$ Vandermonde RLNC and bounded Two-Tier `FIF_FCSFAIL` damaged-wave healing:
+- **Verified on DGX Spark (`receipts/OMEGA_FIELD_V1_SELFTEST_20261129.md`):** `100/100` Tier-2 1-bit payload heals, `100/100` Tier-1 multi-byte limb splices, `K=8, R=4` (`33%` erasure, `0` ACKs) bit-exact 448-byte RLNC recovery (`root0=0xe6f700a0cf79ffc0`), plus `Gate 90` Beacon & `Gate 85` forgery negative-control drops.
+- **Lean 4.36.0 (`proofs/OmegaFieldProofs.lean`):** `10/10` theorems proved (`sorry_count: 0`, `native_decide_count: 0`, `axioms: [propext, Classical.choice, Quot.sound]`, `negative_controls: PASS` — `2/2` broken-model negative controls).
+
+---
+
+## 4. Lean 4 Kernel-Verified Base ([`proofs/OmkBaseProofs.lean`](proofs/OmkBaseProofs.lean) & [`proofs/OmegaFieldProofs.lean`](proofs/OmegaFieldProofs.lean))
 
 Kernel-verified with **`leanprover/lean4:v4.36.0`** (`sorry_count: 0`, `native_decide_count: 0`, `axioms: [propext, Classical.choice, Quot.sound]`, `negative_controls: PASS` — `8/8` broken-model negative controls refuted):
 - **Zero-header `raddr` round-trip & injectivity:** `raddr_verb_roundtrip`, `raddr_sort_roundtrip`, `raddr_slot_roundtrip`, `raddr_injective`
@@ -49,7 +57,7 @@ Kernel-verified with **`leanprover/lean4:v4.36.0`** (`sorry_count: 0`, `native_d
 
 ---
 
-## 4. Quickstart & Honest Scope
+## 5. Quickstart & Honest Scope
 
 ```sh
 # 1. Verify LICENSE SHA-256, zero C/binary checkpoints, and SHA256SUMS.txt
@@ -70,7 +78,7 @@ TELEPATHY_PEER=spark ./telepathy_mac                   # soak Spark over en6 Eth
 
 | Verified Today | Honest `NOT_RUN` Boundary |
 |---|---|
-| Full 3-node physical Ethernet triangle (`Spark` + `Pi 5` + `MacBook`) + simultaneous multi-node convergence onto one 4 MiB Holographic Law Blackboard (`216,000` wire frames, `0` drops, `72,000/72,000` negative controls rejected). | **Bare-metal Aienux `SPARK.EFI` Realtek 8127 MMIO ring soak** (zero Linux kernel) and **hardware ConnectX-7 RoCEv2 NIC-bypass soak** (requires two ConnectX-7-equipped physical hosts): `NOT_RUN`. |
+| Full 3-node physical Ethernet triangle (`Spark` + `Pi 5` + `MacBook`) + simultaneous multi-node convergence onto one 4 MiB Holographic Law Blackboard (`216,000` wire frames, `0` drops, `72,000/72,000` negative controls rejected) + `OMEGA-FIELD v1.0` (`src/omega_field.om` `21.4 KB` ELF selftest & `10/10` Lean 4.36.0 proofs). | **Physical `5,745 MHz` over-the-air Spark `MT7925` ↔ iMac `BCM43602` + Zyxel interference soak**, **bare-metal Aienux `SPARK.EFI` Realtek 8127 MMIO ring soak**, and **hardware ConnectX-7 RoCEv2 NIC-bypass soak**: `NOT_RUN`. |
 
 ---
 
