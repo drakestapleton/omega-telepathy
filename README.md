@@ -84,9 +84,9 @@ chmod +x telepathy_mac && codesign --force --sign - telepathy_mac
 TELEPATHY_PEER=spark ./telepathy_mac                   # soak Spark over en6 Ethernet
 ```
 
-| Verified Today | Honest `NOT_RUN` Boundary |
+| Verified Today | Honest `NOT_RUN` / `BLOCKED_HARDWARE` Boundary |
 |---|---|
-| Full 3-node physical Ethernet triangle (`Spark` + `Pi 5` + `MacBook`, `216,000` wire frames, `0` drops) + **live `5,745 MHz` over-the-air Pi 5 `CYW43455` → Spark `MT7925` (`clean_ok=2`, `healed_fcsfail=3`, `gate90_wifi_noise_drop=67`)** + `OMEGA-FIELD v1.0` selftest & `10/10` Lean 4.36.0 proofs. | **2017 Retina iMac `BCM43602` (`BOOTX64.EFI`) `5,745 MHz` air run**, **bare-metal Aienux `SPARK.EFI` Realtek 8127 MMIO ring soak**, and **hardware ConnectX-7 RoCEv2 NIC-bypass soak**: `NOT_RUN`. |
+| Full 3-node physical Ethernet triangle (`Spark` + `Pi 5` + `MacBook`, `216,000` wire frames, `0` drops), **2026-12-11 Physical Fabric & RDMA Hardware Audit** ([`receipts/PHYSICAL_RDMA_FABRIC_AUDIT_20261211.md`](receipts/PHYSICAL_RDMA_FABRIC_AUDIT_20261211.md): `120,000` fresh `Spark` ↔ `Pi 5` frames across L2 `0x88B5` + new unprivileged [`src/telepathy_udp.om`](src/telepathy_udp.om) `:8850` down to `143 µs` min / `302 µs` avg RTT, `5,510 ops/sec` concurrent dual-ingress, `40,000/40,000` negative controls rejected, `omega-inspector scan --strict CLEAN`), **live `5,745 MHz` over-the-air Pi 5 `CYW43455` → Spark `MT7925` (`clean_ok=2`, `healed_fcsfail=3`, `gate90_wifi_noise_drop=67`)**, and `48/48` Lean 4.36.0 proofs (`0 sorry`, `0 native_decide`). | **2-host hardware ConnectX-7 RoCEv2 / RDMA NIC-bypass soak (and ConnectX-7 QSFP loopback): `BLOCKED_HARDWARE` (`NOT_RUN`)** — Spark (`spark-b87b`) is the sole owned ConnectX-7 (`15b3:1021`) host, both QSFP112 cages report `Cable unplugged` (`cx7-pcie-hotplug` hot-removed all 4 PFs; `ibv_devices` empty), and no second RDMA peer or QSFP loopback cable is attached. **2017 Retina iMac `BCM43602` (`BOOTX64.EFI`) `5,745 MHz` air run** and **bare-metal Aienux `SPARK.EFI` Realtek 8127 MMIO ring soak**: `NOT_RUN`. |
 
 ---
 
