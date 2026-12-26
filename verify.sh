@@ -6,8 +6,8 @@ cd "$ROOT"
 
 echo "=== Omega Telepathy Verification Gate ==="
 
-# 1. Verify canonical Apache-2.0 WITH LLVM-exception LICENSE
-EXP_LIC="c4cdd93ac70fe25b664c71dff5380032ad3d6b0b4474c43ad4d0edf7c7881fb2"
+# 1. Verify canonical MIT LICENSE
+EXP_LIC="610fb442aefb71c9272d5b4b2cf484107e033c31d0c9fb7607cb2ec59e97f6cb"
 GOT_LIC="$(shasum -a 256 LICENSE | awk '{print $1}')"
 if [ "$GOT_LIC" != "$EXP_LIC" ]; then
   echo "FAIL: LICENSE sha256 mismatch ($GOT_LIC != $EXP_LIC)" >&2
