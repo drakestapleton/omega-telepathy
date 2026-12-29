@@ -30,7 +30,7 @@ OMEGA-FIELD is engineered around the exact stock PCIe/SDIO silicon and upstream 
 | :--- | :--- | :--- | :--- | :--- |
 | **DGX Spark (`spark-b87b`)** | MediaTek `MT7925` (`mt7925e`, `mac80211` SoftMAC, `target a64linux`) | `AF_NETLINK` (`nl80211`) + `AF_PACKET` (`SOCK_RAW`, `ETH_P_ALL`) on `omair0` (`IFTYPE_MONITOR`) | Radiotap (`NO_ACK = 0x0008`, fixed rate `12 Mbps` QPSK) + 802.11 `0x00d0` Action MPDU | **Full `FIF_FCSFAIL` (`1 << 1`)**: captures both clean (`FCS OK`) and damaged (`RADIOTAP_F_BADFCS = 0x40`) frames for Tier-1 + Tier-2 healing |
 | **2017 Retina iMac (`imac-refinery`)** | Broadcom `BCM43602` (`14e4:43ba`, `brcmfmac` FullMAC `brcmfmac43602-pcie.bin`, `target x86linux`) | Pure `AF_NETLINK` (`NETLINK_GENERIC = 16`, `nl80211`) on `wlan0` (`IFTYPE_STATION`, unassociated) | `NL80211_CMD_FRAME` (`cmd = 59`, `WIPHY_FREQ = 5745`, `DONT_WAIT_FOR_ACK = 142`, RA `ff:ff:ff:ff:ff:ff`) | `NL80211_CMD_REGISTER_FRAME` (`cmd = 58`, type `0x00d0`, match `7f 4f 4d 47`) receives clean Action frames + heals packet loss via **Goldilocks RLNC ($N = K + R$)** |
-| **Raspberry Pi 5 (`interplane.io` hub)** | Infineon/Cypress `CYW43455` (`brcmfmac` SDIO, `target a64linux`) | Same `AF_NETLINK` `NL80211_CMD_FRAME` / `REGISTER_FRAME` path as iMac (plus raw L2 `0x88B5` bridge) | `NL80211_CMD_FRAME` (`5,745 MHz`, `DONT_WAIT_FOR_ACK`) | Receives clean Action frames + RLNC fountain reconstruction; bridges verified `OMKP v2` / `telepathy_l2.om` payloads |
+| **Raspberry Pi 5 (web hub)** | Infineon/Cypress `CYW43455` (`brcmfmac` SDIO, `target a64linux`) | Same `AF_NETLINK` `NL80211_CMD_FRAME` / `REGISTER_FRAME` path as iMac (plus raw L2 `0x88B5` bridge) | `NL80211_CMD_FRAME` (`5,745 MHz`, `DONT_WAIT_FOR_ACK`) | Receives clean Action frames + RLNC fountain reconstruction; bridges verified `OMKP v2` / `telepathy_l2.om` payloads |
 
 > **Why `0x00d0` Category `0x7F` (`OUI 4F:4D:47`) Is Mandatory:** Stock Broadcom FullMAC firmware (`brcmfmac43602-pcie.bin`) drops arbitrary raw data injection when unassociated, **except** IEEE 802.11 Unprotected Vendor-Specific Action frames (`0x00d0`, Category `0x7F`), which Broadcom built into silicon for Apple AirDrop/AWDL (`brcmf_cfg80211_mgmt_tx`). Both `MT7925` monitor mode and `BCM43602` `NL80211_CMD_FRAME` transmit and receive this exact frame format over `5,745 MHz` with zero AP, zero SSID, and zero `wpa_supplicant`.
 
@@ -311,7 +311,7 @@ Apply these exact changes in `omega-imac-qual` when embedding `omega_field.om` i
 
 ## 9. Air-Gapped Torture Testbed Using Your Photographed Spare Boxes
 
-Here is what each of the three spare units in your photos (`8652.jpg`–`8658.jpg`) actually is inside, and how to use them to stress-test `OMEGA-FIELD` without touching your production home router (`192.168.1.1`) or `interplane.io`:
+Here is what each of the three spare units in your photos (`8652.jpg`–`8658.jpg`) actually is inside, and how to use them to stress-test `OMEGA-FIELD` without touching your production home router (`192.168.1.1`) or the public web hub:
 
 | Photographed Unit | Exact Hardware Identity | Role in `OMEGA-FIELD` Qualification |
 | :--- | :--- | :--- |
